@@ -1,0 +1,6 @@
+__pycache__/
+_experiments/
+analyze.py
+credentials/
+data/
+segments/
