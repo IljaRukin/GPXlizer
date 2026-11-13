@@ -10,6 +10,13 @@ from PyQt5.QtWidgets import QApplication, QWidget, QInputDialog, QDialog, QFormL
 import polyline
 import gpxpy
 from datetime import datetime
+from pathlib import Path
+
+# resolve data files relative to the project root, not the current working directory
+BASE_DIR = Path(__file__).resolve().parent.parent
+CREDENTIALS_DIR = BASE_DIR / 'credentials'
+DATA_DIR = BASE_DIR / 'data'
+SEGMENTS_DIR = BASE_DIR / 'segments'
 
 class InputDialog(QDialog):
     def __init__(self,info,boxText):
@@ -42,23 +49,21 @@ class InputDialog(QDialog):
 
 class StravaApi():
     def __init__(self):
-        #setup access tokens
-        if not exists('./credentials'):
-            mkdir('credentials')
-        if exists('./credentials/Tokens.json'):
+        #setup access tokens (never prompt or download on startup)
+        if not exists(CREDENTIALS_DIR):
+            mkdir(CREDENTIALS_DIR)
+        if exists(CREDENTIALS_DIR / 'Tokens.json'):
             self.loadTokens()
         else:
-            self.getTokens()
-            self.refeshToken()
-            self.refreshData()
+            self.Tokens = {}
 
     def loadTokens(self):
-        with open("./credentials/Tokens.json", "r") as read_file:
+        with open(CREDENTIALS_DIR / 'Tokens.json', "r") as read_file:
             self.Tokens = json.load(read_file)
         return None
 
     def saveTokens(self):
-        with open("./credentials/Tokens.json", "w") as write_file:
+        with open(CREDENTIALS_DIR / 'Tokens.json', "w") as write_file:
             json.dump(self.Tokens, write_file)
         return None
 
@@ -109,6 +114,8 @@ class StravaApi():
         return None
 
     def refreshData(self):
+        if not self.Tokens.get('ACCESS_TOKEN') or not self.Tokens.get('REFESH_TOKEN'):
+            return None
         self.refeshToken()
         page = 0
         dataset = [0]
@@ -135,7 +142,7 @@ class StravaApi():
             previewData[m] = previewData[m].astype(d)
         #sort by time
         previewData = previewData.sort_values(by='time', ascending=False)
-        previewData.to_csv('./data/ActivityList.csv', encoding='utf-8')
+        previewData.to_csv(DATA_DIR / 'ActivityList.csv', encoding='utf-8')
         self.downloadAllGPX(previewData)
         return None
 
@@ -167,14 +174,14 @@ class StravaApi():
         if r[:12]=='<html><body>':
             r = ' '
         #save
-        with open('./data/'+str(activityID)+'.gpx', "w") as f:
+        with open(DATA_DIR / (str(activityID) + '.gpx'), "w") as f:
             f.write( r )
         return None
 
     def downloadAllGPX(self,previewData):
         self.login2session()
         for id in previewData['id']:
-            if not exists('./data/'+str(id)+'.gpx'):
+            if not exists(DATA_DIR / (str(id) + '.gpx')):
                 self.downloadGPX(id)
         return None
 
@@ -205,7 +212,7 @@ class StravaApi():
         for m,d in zip(metrics.keys(),metrics.values()):
             previewData[m] = previewData[m].astype(d)
         previewData = previewData.sort_index(ascending=False)
-        previewData.to_csv('./segments/SegmentList.csv', encoding='utf-8')
+        previewData.to_csv(SEGMENTS_DIR / 'SegmentList.csv', encoding='utf-8')
         self.downloadAllSegment(previewData)
         return None
 
@@ -239,7 +246,7 @@ class StravaApi():
             seconds += 20
             gpx_segment.points.append(gpxpy.gpx.GPXTrackPoint(lat, lon, time=t))
 
-        with open('./segments/'+str(segmentID)+'.gpx', "w") as f:
+        with open(SEGMENTS_DIR / (str(segmentID) + '.gpx'), "w") as f:
             f.write( gpx.to_xml() )
 
         return None
@@ -247,7 +254,7 @@ class StravaApi():
     def downloadAllSegment(self,previewData):
         #self.login2session()
         for id in previewData['id']:
-            if not exists('./segments/'+str(id)+'.gpx'):
+            if not exists(SEGMENTS_DIR / (str(id) + '.gpx')):
                 self.downloadSegment(id)
         return None
 
